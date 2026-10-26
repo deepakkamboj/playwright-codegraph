@@ -1,6 +1,6 @@
 {
   "name": "playwright-codegraph",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Deterministic scenario coverage and code-change-based unit and Playwright test selection",
   "repository": {
     "type": "git",

@@ -11,7 +11,7 @@ The planner maps a Git change set to a safe unit and Playwright test plan.
 1. Calculate the protected merge base.
 2. Collect committed, staged, unstaged, renamed, deleted, and configured
    untracked changes.
-3. Find owning Rush projects and reverse dependents.
+3. Auto-detect Rush or npm projects and find owners and reverse dependents.
 4. Ask CodeGraph for statically affected tests.
 5. Apply explicit mappings and scenario coverage edges.
 6. Add configured core and smoke safety tests.
@@ -19,6 +19,15 @@ The planner maps a Git change set to a safe unit and Playwright test plan.
 8. Write a canonical, fingerprinted plan.
 
 ## Selection Reasons
+
+npm roots use folder `.` and their package name (or `.` when unnamed). Nested
+declared packages take precedence over root ownership. Git-ignored, installed,
+generated, symlinked, and undeclared nested packages cannot become root-owned.
+Within `projectDependentDepth`, dependent-project expansion includes both unit
+and Playwright tests; more distant projects use configured smoke tests.
+Root npm manifests and lockfiles trigger full execution by default.
+Malformed, duplicate, missing, unmatched, or unsupported workspace metadata
+fails open to full execution.
 
 Each test records why it was included:
 

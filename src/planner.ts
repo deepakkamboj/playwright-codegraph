@@ -3,7 +3,7 @@ import { minimatch } from 'minimatch';
 import { CliCodegraphAdapter, CodegraphError } from './codegraph.js';
 import { loadConfig, type CodegraphSelectionConfig } from './config.js';
 import { detectChanges, listRepositoryFiles } from './git.js';
-import { loadRushWorkspace } from './rush.js';
+import { loadWorkspace } from './workspace.js';
 import { buildScenarioCoverage, loadScenarioInventory } from './scenarios.js';
 import { selectTests } from './selection.js';
 import type { FullRunReason, SelectedTest, SelectionPlan } from './types.js';
@@ -32,7 +32,7 @@ export async function createPlan(options: PlanOptions): Promise<SelectionPlan> {
       detectChanges(options.root, baseRef, config.includeUntracked),
       listRepositoryFiles(options.root),
     ]);
-    const workspace = loadRushWorkspace(options.root);
+    const workspace = loadWorkspace(options.root);
     const allTests = testFiles(files, config);
     const scenarios = loadScenarioInventory(options.root, config.scenarios.registry, allTests);
     const codegraph = new CliCodegraphAdapter(options.root, config.codegraph);
@@ -133,8 +133,8 @@ function reasonFor(error: unknown): FullRunReason {
     return { code: code[error.kind], detail: error.message };
   }
   const detail = message(error);
-  if (/merge-base|git/i.test(detail)) return { code: 'git-history-incomplete', detail };
   if (/config|scenario|rush\.json|package/i.test(detail)) return { code: 'invalid-config', detail };
+  if (/merge-base|\bgit(?:\s|:)|\bfatal:/i.test(detail)) return { code: 'git-history-incomplete', detail };
   return { code: 'unsafe-input', detail };
 }
 

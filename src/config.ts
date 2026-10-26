@@ -55,6 +55,9 @@ export const DEFAULT_CONFIG: CodegraphSelectionConfig = {
   ignoredChanges: ['**/*.md', 'docs/**', '**/*.png', '**/*.jpg', '**/*.gif', '**/CODEOWNERS', '**/.vscode/**'],
   globalTriggers: [
     'rush.json',
+    'package.json',
+    'package-lock.json',
+    'npm-shrinkwrap.json',
     'common/config/**',
     'common/autoinstallers/**',
     'tsconfig*.json',

@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://github.com/deepakkamboj/playwright-codegraph/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/deepakkamboj/playwright-codegraph/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/deepakkamboj/playwright-codegraph/actions/workflows/docs.yml"><img alt="Documentation" src="https://github.com/deepakkamboj/playwright-codegraph/actions/workflows/docs.yml/badge.svg"></a>
-  <a href="https://www.npmjs.com/package/playwright-codegraph"><img alt="npm version 0.1.0" src="https://img.shields.io/badge/npm-v0.1.0-cb3837?logo=npm&logoColor=white"></a>
+  <a href="https://www.npmjs.com/package/playwright-codegraph"><img alt="npm version" src="https://img.shields.io/npm/v/playwright-codegraph?logo=npm&logoColor=white"></a>
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white">
   <img alt="Playwright supported" src="https://img.shields.io/badge/Playwright-supported-2EAD33?logo=playwright&logoColor=white">
   <img alt="Node.js 20 and 22" src="https://img.shields.io/badge/Node.js-20%20%7C%2022-339933?logo=nodedotjs&logoColor=white">
@@ -44,7 +44,7 @@ instead of silently risking a missed regression.
 
 ### A complete, reliable map of your code
 
-CodeGraph maps Rush projects, source dependencies, scenarios, and tests to show
+CodeGraph maps Rush and npm projects, source dependencies, scenarios, and tests to show
 what changed and what it can impact. Deterministic analysis catches small
 dependency changes that general-purpose text reasoning can miss.
 
@@ -120,7 +120,7 @@ publication boundaries. See [DEPLOYMENT.md](./DEPLOYMENT.md), the versioned
 or tests can never be nondeterministic. It makes the **selection layer**
 deterministic and safe:
 
-- Identical Git, config, Rush, scenario, test-inventory, and codegraph inputs
+- Identical Git, config, workspace, scenario, test-inventory, and codegraph inputs
   produce byte-identical `plan.json` output.
 - Timestamps and durations are written only to execution records.
 - Missing or stale graphs, incomplete Git history, invalid configuration,
@@ -137,7 +137,7 @@ deterministic and safe:
 - Committed, staged, unstaged, renamed, deleted, and optionally untracked
   changes.
 - Cross-platform path normalization and Git-ref option-injection protection.
-- Rush project ownership plus dependency and reverse-dependent traversal.
+- Rush and npm project ownership plus dependency and reverse-dependent traversal.
 - Canonical, versioned, byte-stable plans with an input fingerprint.
 
 ### Safe affected-test selection
@@ -206,13 +206,13 @@ flowchart LR
     CLI --> HtmlReport["Standalone HTML report<br/>html-report.ts"]
 
     Planner --> Git["Git change detector<br/>git.ts"]
-    Planner --> Rush["Rush workspace model<br/>rush.ts"]
+    Planner --> Rush["Rush / npm workspace model<br/>workspace.ts / rush.ts"]
     Planner --> Graph["Codegraph adapter<br/>codegraph.ts"]
     Planner --> Scenarios["Scenario registry + coverage<br/>scenarios.ts"]
     Planner --> Selector["Selection policy<br/>selection.ts"]
 
     Git --> GitRepo[("Git repository")]
-    Rush --> RushFiles[("rush.json + package.json")]
+    Rush --> RushFiles[("rush.json or npm package.json")]
     Graph --> CodegraphCLI["@colbymchenry/codegraph CLI"]
     Scenarios --> Registry[("test-scenarios.yml")]
     Scenarios --> Coverage[("LCOV / V8 evidence")]
@@ -247,7 +247,7 @@ The boundaries are intentional:
 |---|---|---|
 | CLI | Parse commands, coordinate modules, write artifacts | Reimplement selection policy |
 | Git detector | Produce normalized changed-file records | Decide which tests run |
-| Rush model | Own projects and dependency/dependent relationships | Perform file-level graph analysis |
+| Workspace model | Own projects and dependency/dependent relationships | Perform file-level graph analysis |
 | Codegraph adapter | Validate and invoke the required external protocol | Apply test-selection policy |
 | Scenario module | Parse traceability, annotations, and coverage evidence | Conflate static links with runtime execution |
 | Selector | Combine deterministic reasons and apply fail-open rules | Execute child processes |
@@ -262,7 +262,7 @@ sequenceDiagram
     participant C as Developer / CI
     participant P as Planner
     participant G as Git
-    participant R as Rush model
+    participant R as Workspace model
     participant CG as Codegraph
     participant S as Scenario coverage
     participant SP as Selection policy
@@ -270,7 +270,7 @@ sequenceDiagram
     C->>P: plan(baseRef, config)
     P->>G: merge-base + working-tree changes
     G-->>P: normalized ChangedFile[]
-    P->>R: load rush.json and package manifests
+    P->>R: auto-detect Rush or npm package manifests
     R-->>P: projects + dependencies + dependents
     P->>CG: verify version and initialized index
     P->>CG: sync index
@@ -438,6 +438,66 @@ cp node_modules/playwright-codegraph/playwright-codegraph.config.example.json pl
 cp node_modules/playwright-codegraph/test-scenarios.example.yml test-scenarios.yml
 ```
 
+### Ordinary npm repositories and npm workspaces
+
+No `rush.json` is needed. `createPlan({ root, baseRef?, configPath?, forceFull? })`
+and the CLI automatically use Rush when `rush.json` exists, otherwise npm.
+Malformed Rush metadata never silently falls back to npm.
+
+For npm workspaces, declare the actual packages in the root `package.json`:
+
+```json
+{
+  "name": "application",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "dependencies": { "@example/test-infra": "*" }
+}
+```
+
+`{ "workspaces": { "packages": ["packages/*"] } }` is also supported.
+Without `workspaces`, the root is a single project. The root project folder is
+`.` and its identity is the root package name (or `.` when no name is declared).
+The deepest declared package owns nested files; undeclared nested packages
+never silently become root-owned.
+
+```ts
+import { createPlan, loadWorkspace, loadNpmWorkspace } from 'playwright-codegraph';
+
+const workspace = loadWorkspace(process.cwd()); // Rush-first auto-detection
+const rootProject = workspace.projectForFile('src/main.ts');
+const npmOnly = loadNpmWorkspace(process.cwd()); // explicit npm adapter
+const plan = await createPlan({ root: process.cwd(), baseRef: 'origin/main' });
+```
+
+The public `Workspace` / `WorkspaceProject` types have the same shape as the
+existing `RushWorkspace` / `RushProject` types; `loadRushWorkspace` is unchanged.
+All project folders and ownership inputs use repository-relative paths.
+Dependencies, dev, optional, and peer dependencies referencing local package
+names create reverse-dependent edges. Changes to a shared package expand to
+both unit and Playwright tests in dependents up to `projectDependentDepth`
+(default `1`); more distant dependents use configured smoke tests.
+Root-owned Playwright tests are conservatively selected for any root source
+change, while scenario annotations and codegraph supply additional safety edges.
+
+Git-ignored paths, symlinks, installed packages, and generated directories
+(`dist`, `build`, `out`, `coverage`, `.next`, `.cache`, `.codegraph`,
+`playwright-report`, `test-results`, `test-selection-out`) are not npm projects
+and have no npm ownership. Discovery does not traverse `.git` or `node_modules`.
+Duplicate identities, malformed/missing manifests, unsupported workspace
+metadata, unmatched patterns, and invalid dependencies throw from the loaders;
+the planner converts discovery failures to a full-suite plan.
+Negated/absolute/parent-relative patterns, nested workspace declarations, and
+symlinked workspace packages are deliberately unsupported.
+
+Keep the scenario registry, initialized compatible codegraph index, and your
+real test globs configured. **For npm, override `unit.fullArgs`**: the backwards-
+compatible default remains `["rush", "test"]` with executable `npx`.
+For example, use `unit.executable: "npx"`, `unit.args:
+["vitest", "run", "{files}"]`, and `unit.fullArgs: ["vitest", "run"]` for Vitest.
+Root `package.json`, `package-lock.json`, and `npm-shrinkwrap.json` are full-run
+triggers by default. If overriding `globalTriggers`, retain these entries.
+
 ## Define journeys and scenarios
 
 ```yaml
@@ -538,6 +598,17 @@ See [the GitHub example](./examples/github-actions-affected.yml) and
 
 ## npm Publishing
 
+### Prepared patch: 0.1.1
+
+- Adds ordinary npm and npm-workspace planning without a synthetic `rush.json`.
+- Preserves Rush adapter exports and the version-1 plan schema.
+- Expands shared-package impact to dependent Playwright journeys as well as unit tests.
+- Fails open for unsafe npm metadata and root npm manifest/lockfile changes.
+
+After review, verify and package with `npm run check` and `npm pack --dry-run`.
+The package and lockfile versions are prepared for `0.1.1`; publication remains
+an explicit release action, not part of local validation.
+
 The [`Publish npm Package`](./.github/workflows/publish.yml) workflow publishes
 only after all package checks and the production dependency audit pass. Create
 the `NPM_TOKEN` GitHub Actions secret in the repository or `npm` environment;
@@ -566,7 +637,8 @@ plan selects exactly three tests across both projects.
 
 ## Current boundaries
 
-- Rush workspaces are the v1 workspace model.
+- Rush, ordinary npm repositories, and npm workspaces are supported. pnpm/Yarn-
+  specific workspace metadata and resolution protocols are not interpreted.
 - `@colbymchenry/codegraph` 1.6.2 or newer in the 1.x line is required.
 - Scenario code paths are file globs. Symbol-level scenario declarations are not
   part of v1.

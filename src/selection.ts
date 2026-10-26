@@ -1,7 +1,7 @@
 import { minimatch } from 'minimatch';
 
 import type { CodegraphSelectionConfig } from './config.js';
-import type { RushWorkspace } from './rush.js';
+import type { Workspace } from './workspace.js';
 import type {
   ChangedFile,
   FullRunReason,
@@ -20,7 +20,7 @@ export interface SelectionInput {
   readonly baseRef: string;
   readonly mergeBase: string;
   readonly config: CodegraphSelectionConfig;
-  readonly workspace: RushWorkspace;
+  readonly workspace: Workspace;
   readonly changedFiles: readonly ChangedFile[];
   readonly repositoryFiles: readonly string[];
   readonly codegraphVersion: string;
@@ -98,12 +98,12 @@ export function selectTests(input: SelectionInput): SelectionPlan {
     if (changedProjectNames.has(projectName)) continue;
     const ownedTests = [...allTests].filter((test) => input.workspace.projectForFile(test)?.name === projectName);
     if (distance <= input.config.projectDependentDepth) {
-      for (const test of ownedTests.filter((file) => unitFiles.includes(file))) {
-        add(test, { code: 'dependent-project', detail: `${projectName} is a Rush dependent at distance ${distance}` });
+      for (const test of ownedTests) {
+        add(test, { code: 'dependent-project', detail: `${projectName} is a workspace dependent at distance ${distance}` });
       }
     } else {
       for (const test of matching(ownedTests, input.config.smokeTestGlobs)) {
-        add(test, { code: 'smoke-safety', detail: `${projectName} is a distant Rush dependent` }, 'smoke');
+        add(test, { code: 'smoke-safety', detail: `${projectName} is a distant workspace dependent` }, 'smoke');
       }
     }
   }

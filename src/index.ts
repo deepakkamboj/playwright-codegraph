@@ -25,6 +25,7 @@ export { generateHtmlReport, type HtmlReportOptions } from './html-report.js';
 export { createPlan, type PlanOptions } from './planner.js';
 export { executePlan, type ExecutionResult } from './executor.js';
 export { loadRushWorkspace, type RushWorkspace } from './rush.js';
+export { loadWorkspace, loadNpmWorkspace, type Workspace, type WorkspaceProject } from './workspace.js';
 export {
   buildScenarioCoverage,
   loadScenarioInventory,

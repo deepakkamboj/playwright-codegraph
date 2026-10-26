@@ -13,11 +13,14 @@ Create your first deterministic affected-test plan and standalone quality report
 
 - Node.js 20 or 22
 - Git history containing the pull request base
-- A Rush TypeScript repository
+- A Rush or npm JavaScript/TypeScript repository (including npm workspaces)
 - Existing unit tests, Playwright tests, or both
 
-Rush is the currently implemented workspace adapter. npm, pnpm, and Yarn workspace
-auto-detection remain on the product roadmap.
+Rush is selected when `rush.json` exists; otherwise the root `package.json`
+defines an npm project. npm `workspaces` accepts either a string array or an
+object with a `packages` string array. The root project owns root sources;
+declared nested packages own their own sources. No synthetic `rush.json` is
+required. pnpm/Yarn-specific workspace metadata is not interpreted.
 
 ## 1. Install Playwright CodeGraph
 
@@ -39,7 +42,7 @@ Create `playwright-codegraph.config.json` in the repository root:
   "coreTestGlobs": ["apps/e2e/tests/core/**/*.spec.ts"],
   "smokeTestGlobs": ["apps/e2e/tests/**/*.smoke.spec.ts"],
   "projectDependentDepth": 1,
-  "globalTriggers": ["rush.json", "common/config/**", "playwright.config.ts"],
+  "globalTriggers": ["rush.json", "package.json", "package-lock.json", "npm-shrinkwrap.json", "common/config/**", "playwright.config.ts"],
   "scenarios": {
     "registry": "test-scenarios.yml",
     "requireRuntimeEvidence": false
@@ -61,6 +64,12 @@ Create `playwright-codegraph.config.json` in the repository root:
 
 Unknown configuration keys fail validation. Ambiguous impact never becomes an
 unexplained empty plan.
+
+For npm projects, configure the actual runners as above. The backwards-compatible
+default `unit.fullArgs` still invokes Rush; it must be overridden for npm.
+Workspace dependencies (including dev, optional, and peer dependencies) select
+dependent unit and Playwright tests within `projectDependentDepth`. Invalid or
+duplicate package metadata produces a full plan, not an empty selection.
 
 ## 3. Define a Scenario Registry
 
